@@ -1,68 +1,75 @@
-# Book Catalog Platform API
-
-A layered REST API built with ASP.NET Core (.NET 10) for managing a book catalog, featuring in-memory persistence, request validation, centralized error handling, and unit test coverage.
-
----
-
-## Architecture & Project Structure
-
-The solution enforces strict compiler-level separation of concerns across standalone class libraries:
-
-````text
+Book Catalog API
+A layered REST API for a library's book catalog, built with ASP.NET Core Minimal APIs on
+.NET 10. It started with in-memory storage and was migrated to EF Core + SQL Server
+with database-level integrity rules.
+Highlights
+Layered architecture: Domain → Infrastructure → Api, enforced by project references
+(the domain has zero external dependencies)
+EF Core + SQL Server: 4-entity relational model (Book, Author, Member, Loan) configured
+with the Fluent API:
+unique ISBN index
+check constraints on publication year and price
+Restrict delete behaviour on relationships
+filtered unique index: a book can have only one open (unreturned) loan at a time
+Validation: FluentValidation request validators
+Error handling: centralized RFC 7807 ProblemDetails via IExceptionHandler, so no stack
+traces leak to clients
+Querying: search, year filter and pagination through a typed PagedResponse<T>
+API docs: OpenAPI with Scalar and Swagger UI
+Tests: xUnit, NSubstitute and FluentAssertions covering service logic, validator edge
+cases and the exception handler
+Project structure
 BookCatalog/
 ├── src/
-│   ├── BookCatalog.Domain/          # Core business entities, contracts, and query models (zero dependencies)
-│   ├── BookCatalog.Infrastructure/  # Data access implementation (InMemoryBookRepository)
-│   └── BookCatalog.Api/             # Minimal APIs, DTOs, FluentValidation, and middleware
+│   ├── BookCatalog.Domain/          # Entities, repository contracts, query models (no dependencies)
+│   ├── BookCatalog.Infrastructure/  # EF Core DbContext, configurations, migrations, repositories
+│   └── BookCatalog.Api/             # Minimal API endpoints, DTOs, validators, exception handler
 ├── tests/
-│   └── BookCatalog.UnitTests/       # Domain logic, validator boundaries, and pipeline tests
-├── BookCatalog.slnx                 # Solution configuration
-└── DESIGN_NOTE.md                   # Architectural decisions, trade-offs, and design evolution
+│   └── BookCatalog.UnitTests/       # Services, validators, error pipeline
+└── DESIGN_NOTE.md                   # Architecture decisions and trade-offs
+​
+Getting started
+Prerequisites: .NET 10 SDK and SQL Server.
+The quickest way to get SQL Server is Docker:
+docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=Your_password123" \
+  -p 1433:1433 -d mcr.microsoft.com/mssql/server:2022-latest
+​
+The connection string lives in src/BookCatalog.Api/appsettings.json.
+# create the database
+dotnet ef database update --project src/BookCatalog.Infrastructure --startup-project src/BookCatalog.Api
 
-- **Domain:** Pure business models (`Book`), query specifications (`BookQueryParameters`), and repository abstractions (`IBookRepository`).
-- **Infrastructure:** Implements storage mechanics using thread-safe `ConcurrentDictionary`. Depends only on `Domain`.
-- **Api:** Presentation layer handling HTTP routing, model binding, and dependency injection orchestration.
-- **UnitTests:** Isolated test suite verifying business logic, validation boundaries, and exception handling.
-
-## Tech Stack
-
-- **Runtime & Language:** .NET 10 / C# 14
-- **Framework:** ASP.NET Core Minimal APIs
-- **API Documentation:** Swagger / OpenAPI & Scalar
-- **Validation:** FluentValidation
-- **Error Handling:** RFC 7807 ProblemDetails via `IExceptionHandler`
-- **Testing:** xUnit, FluentAssertions, NSubstitute
-
-## Getting Started
-
-### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-
-### Run the Application
-```bash
+# run the API
 dotnet run --project src/BookCatalog.Api
 
-### API Documentation & Interactive UI
-
-Once running, explore and test the endpoints using either interface:
-- **Scalar UI:** `https://localhost:5191/scalar/v1`
-- **Swagger UI:** `https://localhost:5191/swagger`
-
-*(Port may vary depending on your local launch profile).*
-
-### Run Unit Tests
-
-```bash
+# run the tests
 dotnet test
-
-
-## API Endpoints
-
-| Method | Endpoint | Description | Parameters / Payload | Status Codes |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/books` | Retrieve paginated books | Query: `search`, `year`, `page`, `pageSize` | `200 OK` |
-| `GET` | `/books/{id}` | Retrieve a book by ID | Route: `id` (GUID) | `200 OK`, `404 Not Found` |
-| `POST` | `/books` | Create a new book | Body: `CreateBookRequest` (JSON) | `201 Created`, `400 Bad Request` |
-| `PUT` | `/books/{id}` | Update existing book details | Route: `id` (GUID)<br>Body: `UpdateBookRequest` (JSON) | `204 NoContent`, `400 Bad Request`, `404 Not Found` |
-| `DELETE` | `/books/{id}` | Remove a book from the catalog | Route: `id` (GUID) | `204 NoContent`, `404 Not Found` |
-````
+​
+Interactive docs (the port may differ, check the console output):
+Scalar: https://localhost:5191/scalar/v1
+Swagger UI: https://localhost:5191/swagger
+Endpoints
+Method
+Endpoint
+Description
+Status codes
+GET
+/books?search=&year=&page=&pageSize=
+Paginated, filterable list
+200
+GET
+/books/{id}
+Book by id (GUID)
+200, 404
+POST
+/books
+Create a book
+201, 400
+PUT
+/books/{id}
+Update a book
+204, 400, 404
+DELETE
+/books/{id}
+Delete a book
+204, 404
+See DESIGN_NOTE.md for architecture decisions, trade-offs and lessons learned.
